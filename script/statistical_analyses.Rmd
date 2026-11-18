@@ -1,0 +1,56 @@
+---
+title: "statistical_analyses"
+output: html_document
+---
+```{r}
+library(here)
+library(ggplot2)
+```
+?here
+# Contexto teórico
+
+A alelopatia é um mecanismo que pode resultar em vantagem competitiva de plantas exóticas invasoras. Por meio da liberação de substâncias tóxicas (aleloquímicos), a planta exótica invasora pode inibir diretamente a planta alvo nativa afetando a germinação ou sobrevivência.
+
+No Brasil, Leucaena leucocephala é uma planta exótica invasora que apresenta substâncias
+alelopáticas, mas apesar de invadir diversos ambientes naturais, poucos trabalhos testaram o efeito alelopático da leucena em espécies nativas dos ambientes invadidos.
+
+Neste contexto, o objetivo desse estudo é investigar experimentalmente se Leucaena
+leucocephala tem efeitos alelopáticos sobre a germinação de sementes de espécies de árvores nativas do Brasil que co-ocorrem com essa espécie exótica em áreas invadidas por ela. 
+
+## Hipótese
+A germinação das sementes das plantas nativas será menor quando expostas ao extrato de folhas de leucena.
+
+
+# Desenho experimental
+
+Experimento com três espécies nativas do Brasil, _Schinus terebinthifolia_, _Lithraea molleoides_ e _Citharexyllum myrianthum_, que co-ocorrem com leucena em áreas de matas ciliares, ambiente que frequentemente têm uma altíssima abundância de leucena.
+
+Três tratamentos: 
+1) controle: com agua, 
+2) 2,5% de extrato aquoso de folhas de leucena 
+3) 5% de extrato aquoso de folhas de leucena
+
+Foram 10 bandejas, cada bandeja com os tratamentos, 15 sementes por bandeja, por tratamento. No total foram 150 sementes por tratamento. Isso foi repetido separadamente para cada espécie.
+
+## Importação dos dados
+
+```{r}
+data <- read.csv(here("data","species_germination.csv"), header = T, sep = ",")
+```
+
+### Descrição dos dados
+
+O data frame "data" contém o resultado do experimento de germinação descrito. Exitem 6 colunas correspondentes a:
+
+1) especie: _Schinus terebinthifolia_, _Lithraea molleoides_ ou _Citharexyllum myrianthum_
+2) bandeja: repetições do experimento (10 bandejas por espécie)
+3) tratamento: controle, 2,5% extrato aquoso ou 5% extrato aquoso
+4) sucesso: quantidade de sementes que germinaram
+5) fracasso: quantidade de sementes que não germinaram
+6) numerototal: número total de sementes por tratamento em cada bandeja, sempre equivalente a 15
+
+### vizualização dos dados
+```{r}
+
+```
+
