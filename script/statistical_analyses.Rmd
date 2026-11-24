@@ -5,6 +5,7 @@ output: html_document
 ```{r}
 library(here)
 library(ggplot2)
+library(rethinking)
 ```
 ?here
 # Contexto teórico
@@ -21,7 +22,7 @@ leucocephala tem efeitos alelopáticos sobre a germinação de sementes de espé
 A germinação das sementes das plantas nativas será menor quando expostas ao extrato de folhas de leucena.
 
 
-# Desenho experimental
+## Desenho experimental
 
 Experimento com três espécies nativas do Brasil, _Schinus terebinthifolia_, _Lithraea molleoides_ e _Citharexyllum myrianthum_, que co-ocorrem com leucena em áreas de matas ciliares, ambiente que frequentemente têm uma altíssima abundância de leucena.
 
@@ -32,13 +33,13 @@ Três tratamentos:
 
 Foram 10 bandejas, cada bandeja com os tratamentos, 15 sementes por bandeja, por tratamento. No total foram 150 sementes por tratamento. Isso foi repetido separadamente para cada espécie.
 
-## Importação dos dados
+# Importação dos dados
 
 ```{r}
 data <- read.csv(here("data","species_germination.csv"), header = T, sep = ",")
 ```
 
-### Descrição dos dados
+## Descrição da planilha
 
 O data frame "data" contém o resultado do experimento de germinação descrito. Exitem 6 colunas correspondentes a:
 
@@ -49,8 +50,130 @@ O data frame "data" contém o resultado do experimento de germinação descrito.
 5) fracasso: quantidade de sementes que não germinaram
 6) numerototal: número total de sementes por tratamento em cada bandeja, sempre equivalente a 15
 
-### vizualização dos dados
+## Vizualização dos dados
+```{r}
+ggplot(data, aes(x=tratamento, y=sucesso, fill=especie)) + 
+    geom_boxplot() +
+  theme_classic ()
+```
+
+## Curadoria dos dados
+
+As funções que serão usadas posteriormente não reconhece as variáveis categóricas, sendo necessário criar um index para cada uma. Esse index será usado futuramente para reconhecer cada categoria dentro dos grupos.
+```{r}
+data$especie_id <- as.integer(as.factor(data$especie))
+data$tratamento_id <- as.integer(as.factor(data$tratamento))
+```
+
+
+# Modelo Binomial
+Definimos um modelo binomial em que investigamos a probabilidade de germinação em resposta ao tratamento, espécie e bandeja.
+
+## Distribuições a priori
+
+
+## Especificação dos modelos
+
+O primero modelo considera todos os fatores envolvidos sem pooling
+```{r}
+m1_f <- alist(
+  sucesso ~ dbinom(15, p),
+  logit(p) <- a + b_trat[tratamento_id] + b_esp[especie_id] + b_band[bandeja],
+
+  a ~ dnorm(0, 1.5),
+  b_trat[tratamento_id] ~ dnorm(0, 1),
+  b_esp[especie_id] ~ dnorm(0, 1),
+  b_band[bandeja] ~ dnorm(0, 1)
+)
+
+m1 <- ulam(m1_f,
+           data = data,
+           chains = 4,
+           cores = 4)
+```
+
+
+O segundo modelo considera pooling parcial
+```{r}
+m2_f <- alist(
+  sucesso ~ dbinom(15, p),
+  logit(p) <- a + b_trat[tratamento_id] + b_esp[especie_id] + b_band[bandeja],
+
+  a ~ dnorm(0, 1.5),
+  
+  b_trat[tratamento_id] ~ dnorm(mu_trat, sigma_trat),
+  mu_trat ~ dnorm(0,1),
+  sigma_trat ~ dexp(1),
+    
+  b_esp[especie_id] ~ dnorm(mu_esp, sigma_esp),
+  mu_esp ~ dnorm(0,1),
+  sigma_esp ~ dexp(1),
+  
+  b_band[bandeja] ~ dnorm(mu_band, sigma_band),
+  mu_band ~ dnorm(0,1),
+  sigma_band ~ dexp(1)
+)
+
+m2 <- ulam(m2_f,
+           data = data,
+           chains = 4,
+           cores = 4)
+```
+
+O terceiro modelo, eu já não sei direito o que eu to fazendo rs
+```{r}
+m3_f <- alist(
+  sucesso ~ dbinom(15, p),
+  logit(p) <- a + b_trat[tratamento_id] + b_esp[especie_id] + b_band[bandeja],
+
+  a ~ dnorm(0, 1.5),
+  
+  b_trat[tratamento_id] ~ dnorm(0,1)
+    
+  b_esp[especie_id] ~ dnorm(mu_esp, sigma_esp),
+  mu_esp ~ dnorm(0,1),
+  sigma_esp ~ dexp(1),
+  
+  b_band[bandeja] ~ dnorm(mu_band, sigma_band),
+  mu_band ~ dnorm(0,1),
+  sigma_band ~ dexp(1)
+)
+
+m3 <- ulam(m2_f,
+           data = data,
+           chains = 4,
+           cores = 4)
+```
+
+### Análises de convergência dos modelos
+```{r}
+precis(m1)
+precis(m2) #vish, ta com uns valores meio ruins
+```
+
+### Comparação entre modelos
+```{r}
+compare(m1,m2) # ta com erro aqui
+```
+
 ```{r}
 
 ```
 
+## Posterior
+
+```{r}
+post_m1 <- extract.samples(m1)
+
+# plot vazio
+plot(0,0, type="n", xlab="tratamentos", ylab="germinação", ylim=c(0,1), xlim=c(1,3), xaxt='n')
+axis(1, at=1:3, labels=c('agua', '25%', '50%'))
+
+# plot raw data
+
+
+# sobrepondo predições da posterior
+
+```
+
+# Resultados e discussão
