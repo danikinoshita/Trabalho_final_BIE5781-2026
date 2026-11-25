@@ -6,6 +6,7 @@ output: html_document
 library(here)
 library(ggplot2)
 library(rethinking)
+library(dplyr)
 ```
 ?here
 # Contexto teórico
@@ -63,6 +64,13 @@ As funções que serão usadas posteriormente não reconhece as variáveis categ
 ```{r}
 data$especie_id <- as.integer(as.factor(data$especie))
 data$tratamento_id <- as.integer(as.factor(data$tratamento))
+
+data <- data %>%
+  mutate(trat = case_when(
+    tratamento == "agua" ~ 0,
+    tratamento == "trat25" ~ 0.25,
+    tratamento == "trat50" ~ 0.5
+  ))
 ```
 
 
@@ -78,10 +86,10 @@ O primero modelo considera todos os fatores envolvidos sem pooling
 ```{r}
 m1_f <- alist(
   sucesso ~ dbinom(15, p),
-  logit(p) <- a + b_trat[tratamento_id] + b_esp[especie_id] + b_band[bandeja],
+  logit(p) <- a + b_trat*trat + b_esp[especie_id] + b_band[bandeja],
 
   a ~ dnorm(0, 1.5),
-  b_trat[tratamento_id] ~ dnorm(0, 1),
+  b_trat ~ dnorm(0, 1),
   b_esp[especie_id] ~ dnorm(0, 1),
   b_band[bandeja] ~ dnorm(0, 1)
 )
@@ -93,61 +101,9 @@ m1 <- ulam(m1_f,
 ```
 
 
-O segundo modelo considera pooling parcial
-```{r}
-m2_f <- alist(
-  sucesso ~ dbinom(15, p),
-  logit(p) <- a + b_trat[tratamento_id] + b_esp[especie_id] + b_band[bandeja],
-
-  a ~ dnorm(0, 1.5),
-  
-  b_trat[tratamento_id] ~ dnorm(mu_trat, sigma_trat),
-  mu_trat ~ dnorm(0,1),
-  sigma_trat ~ dexp(1),
-    
-  b_esp[especie_id] ~ dnorm(mu_esp, sigma_esp),
-  mu_esp ~ dnorm(0,1),
-  sigma_esp ~ dexp(1),
-  
-  b_band[bandeja] ~ dnorm(mu_band, sigma_band),
-  mu_band ~ dnorm(0,1),
-  sigma_band ~ dexp(1)
-)
-
-m2 <- ulam(m2_f,
-           data = data,
-           chains = 4,
-           cores = 4)
-```
-
-O terceiro modelo, eu já não sei direito o que eu to fazendo rs
-```{r}
-m3_f <- alist(
-  sucesso ~ dbinom(15, p),
-  logit(p) <- a + b_trat[tratamento_id] + b_esp[especie_id] + b_band[bandeja],
-
-  a ~ dnorm(0, 1.5),
-  
-  b_trat[tratamento_id] ~ dnorm(0,1),
-    
-  b_esp[especie_id] ~ dnorm(mu_esp, sigma_esp),
-  mu_esp ~ dnorm(0,1),
-  sigma_esp ~ dexp(1),
-  
-  b_band[bandeja] ~ dnorm(mu_band, sigma_band),
-  mu_band ~ dnorm(0,1),
-  sigma_band ~ dexp(1)
-)
-
-m3 <- ulam(m2_f,
-           data = data,
-           chains = 4,
-           cores = 4)
-```
-
 ### Análises de convergência dos modelos
 ```{r}
-precis(m1)
+precis(m1, depth = 2)
 precis(m2) #vish, ta com uns valores meio ruins
 precis(m3)
 ```
