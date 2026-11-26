@@ -5,6 +5,8 @@ output: html_document
 ```{r}
 library(here)
 library(ggplot2)
+library(dplyr)
+library(rethinking)
 ```
 ?here
 # Contexto teórico
@@ -51,6 +53,78 @@ O data frame "data" contém o resultado do experimento de germinação descrito.
 
 ### vizualização dos dados
 ```{r}
-
+ggplot(data, aes(x=tratamento, y=sucesso, fill=especie)) + 
+    geom_boxplot() +
+  theme_classic ()
 ```
 
+## Curadoria dos dados
+
+As funções que serão usadas posteriormente não reconhece as variáveis categóricas, sendo necessário criar um index para cada uma. Esse index será usado futuramente para reconhecer cada categoria dentro dos grupos.
+```{r}
+data$especie_id <- as.integer(as.factor(data$especie))
+data$tratamento_id <- as.integer(as.factor(data$tratamento))
+
+data <- data %>%
+  mutate(trat = case_when(
+    tratamento == "agua" ~ 0,
+    tratamento == "trat25" ~ 0.25,
+    tratamento == "trat50" ~ 0.5
+  ))
+```
+
+# Modelo Binomial
+Definimos um modelo binomial em que investigamos a probabilidade de germinação em resposta ao tratamento, espécie e bandeja.
+
+## Distribuições a priori
+*honestamente eu não sei direito quais seriam os priors daqui, acho q talvez deixar eles totalmente livre seja uma opção??*
+
+## Especificação dos modelos
+
+O primero modelo considera todos os fatores envolvidos sem pooling
+```{r}
+m1_f <- alist(
+  sucesso ~ dbinom(15, p),
+  logit(p) <- a + b_trat*trat + b_esp[especie_id] + b_band[bandeja],
+
+  a ~ dnorm(0, 1.5),
+  b_trat ~ dnorm(0, 1),
+  b_esp[especie_id] ~ dnorm(0, 1),
+  b_band[bandeja] ~ dnorm(0, 1)
+)
+
+m1 <- ulam(m1_f,
+           data = data,
+           chains = 4,
+           cores = 4)
+```
+### Análises de convergência dos modelos
+```{r}
+precis(m1, depth = 2)
+```
+
+### Comparação entre modelos
+```{r}
+compare(m1,m2,m3) # ta com erro aqui
+```
+
+## Posterior
+```{r}
+data_en <- ensemble(m1,m2,m3, data=data)
+```
+
+```{r}
+post_m1 <- extract.samples(m1)
+
+# plot vazio
+plot(0,0, type="n", xlab="tratamentos", ylab="germinação", ylim=c(0,1), xlim=c(1,3), xaxt='n')
+axis(1, at=1:3, labels=c('agua', '25%', '50%'))
+
+# plot raw data
+
+
+# sobrepondo predições da posterior
+
+
+# Resultados e discussão
+```
