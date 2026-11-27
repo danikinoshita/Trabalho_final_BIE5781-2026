@@ -87,7 +87,7 @@ m1_f <- alist(
   sucesso ~ dbinom(15, p),
   logit(p) <- a + b_trat*trat + b_esp[especie_id] + b_band[bandeja],
 
-  a ~ dnorm(0, 1.5),
+  a ~ dnorm(1.38, 0.56),
   b_trat ~ dnorm(0, 1),
   b_esp[especie_id] ~ dnorm(0, 1),
   b_band[bandeja] ~ dnorm(0, 1)
@@ -96,16 +96,70 @@ m1_f <- alist(
 m1 <- ulam(m1_f,
            data = data,
            chains = 4,
-           cores = 4)
+           cores = 4,
+           log_lik = TRUE)
 ```
+O segundo modelo considera o pooling parcial, colocando mais um nível de parametrização nos efeitos aleatórios, nos nossos dados, são o efeito da espécie e o efeito da bandeja. Mesmo escolhendo o mesmo grupo de espécies, pode ter diferenças entre elas. Com as bandejas, foram colocadas em camêras de germinação, com luz controlada, mas em prateleiras, que pode causar talvez diferenças, mesmo trocando elas de lugar frequentemente. 
+
+
+```{r}
+m2_f <- alist(
+  sucesso ~ dbinom(15, p),
+  logit(p) <- a + b_trat*trat + b_esp[especie_id] + b_band[bandeja],
+  a ~ dnorm(1.38, 0.56),
+  b_trat ~ dnorm(0, 1),
+  b_esp[especie_id] ~ dnorm(0, sigma_sp),
+  b_band[bandeja] ~ dnorm(0, sigma_band),
+  c(sigma_sp, sigma_band) ~ dexp(1)
+)
+
+m2 <- ulam(m2_f,
+           data = data,
+           chains = 4,
+           cores = 4,
+           log_lik = TRUE)
+```
+
+O terceiro modelo é o não centrado, com pooling parcial
+
+```{r}
+m2_ncf <- alist(
+  sucesso ~ dbinom(15, p),
+  logit(p) <- a + b_trat*trat +  z_esp[especie_id]*sigma_sp + z_band[bandeja]*sigma_band,
+  a ~ dnorm(1.38, 0.56),
+  b_trat ~ dnorm(0, 1),
+  z_esp[especie_id] ~ dnorm(0, 1),
+  z_band[bandeja] ~ dnorm(0, 1),
+  sigma_sp ~ dexp(1),
+  sigma_band ~ dexp(1)
+)
+
+m2_nc <- ulam(m2_ncf,
+           data = data,
+           chains = 4,
+           cores = 4,
+           log_lik = TRUE)
+```
+
 ### Análises de convergência dos modelos
 ```{r}
 precis(m1, depth = 2)
+precis(m2, depth =2)
+precis(m2_nc, depth = 2)
 ```
+```{r}
+exp(-2.45)
+exp(-0.83)
+```
+
 
 ### Comparação entre modelos
 ```{r}
-compare(m1,m2,m3) # ta com erro aqui
+compare(m1,m2,m2_nc)
+```
+
+```{r}
+exp(0)
 ```
 
 ## Posterior
