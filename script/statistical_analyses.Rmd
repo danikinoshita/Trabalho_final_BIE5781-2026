@@ -5,10 +5,10 @@ output: html_document
 ```{r}
 library(here)
 library(ggplot2)
-library(rethinking)
 library(dplyr)
+library(rethinking)
 ```
-?here
+
 # Contexto teórico
 
 A alelopatia é um mecanismo que pode resultar em vantagem competitiva de plantas exóticas invasoras. Por meio da liberação de substâncias tóxicas (aleloquímicos), a planta exótica invasora pode inibir diretamente a planta alvo nativa afetando a germinação ou sobrevivência.
@@ -23,24 +23,24 @@ leucocephala tem efeitos alelopáticos sobre a germinação de sementes de espé
 A germinação das sementes das plantas nativas será menor quando expostas ao extrato de folhas de leucena.
 
 
-## Desenho experimental
+# Desenho experimental
 
 Experimento com três espécies nativas do Brasil, _Schinus terebinthifolia_, _Lithraea molleoides_ e _Citharexyllum myrianthum_, que co-ocorrem com leucena em áreas de matas ciliares, ambiente que frequentemente têm uma altíssima abundância de leucena.
 
 Três tratamentos: 
-1) controle: com agua, 
+1) controle: com água, 
 2) 2,5% de extrato aquoso de folhas de leucena 
 3) 5% de extrato aquoso de folhas de leucena
 
 Foram 10 bandejas, cada bandeja com os tratamentos, 15 sementes por bandeja, por tratamento. No total foram 150 sementes por tratamento. Isso foi repetido separadamente para cada espécie.
 
-# Importação dos dados
+## Importação dos dados
 
 ```{r}
 data <- read.csv(here("data","species_germination.csv"), header = T, sep = ",")
 ```
 
-## Descrição da planilha
+### Descrição dos dados
 
 O data frame "data" contém o resultado do experimento de germinação descrito. Exitem 6 colunas correspondentes a:
 
@@ -51,7 +51,7 @@ O data frame "data" contém o resultado do experimento de germinação descrito.
 5) fracasso: quantidade de sementes que não germinaram
 6) numerototal: número total de sementes por tratamento em cada bandeja, sempre equivalente a 15
 
-## Vizualização dos dados
+### vizualização dos dados
 ```{r}
 ggplot(data, aes(x=tratamento, y=sucesso, fill=especie)) + 
     geom_boxplot() +
@@ -60,10 +60,9 @@ ggplot(data, aes(x=tratamento, y=sucesso, fill=especie)) +
 
 ## Curadoria dos dados
 
-As funções que serão usadas posteriormente não reconhece as variáveis categóricas, sendo necessário criar um index para cada uma. Esse index será usado futuramente para reconhecer cada categoria dentro dos grupos.
+As funções que serão usadas posteriormente não reconhece as variáveis categóricas, sendo necessário criar um index para cada uma. Esse index será usado futuramente para reconhecer cada categoria dentro dos grupos. Além disso, mudamos o nome dos tratamentos.
 ```{r}
 data$especie_id <- as.integer(as.factor(data$especie))
-data$tratamento_id <- as.integer(as.factor(data$tratamento))
 
 data <- data %>%
   mutate(trat = case_when(
@@ -73,12 +72,15 @@ data <- data %>%
   ))
 ```
 
-
 # Modelo Binomial
 Definimos um modelo binomial em que investigamos a probabilidade de germinação em resposta ao tratamento, espécie e bandeja.
 
 ## Distribuições a priori
-*honestamente eu não sei direito quais seriam os priors daqui, acho q talvez deixar eles totalmente livre seja uma opção??*
+
+As priors foram definidas com base em uma média de germinação esperada de 80%. E um intervalo de desvio padrão ente 0.25 e 0.75.
+```{r}
+logit(0.8)
+```
 
 ## Especificação dos modelos
 
@@ -88,7 +90,7 @@ m1_f <- alist(
   sucesso ~ dbinom(15, p),
   logit(p) <- a + b_trat*trat + b_esp[especie_id] + b_band[bandeja],
 
-  a ~ dnorm(0, 1.5),
+  a ~ dnorm(1.38, 0.56),
   b_trat ~ dnorm(0, 1),
   b_esp[especie_id] ~ dnorm(0, 1),
   b_band[bandeja] ~ dnorm(0, 1)
@@ -97,39 +99,172 @@ m1_f <- alist(
 m1 <- ulam(m1_f,
            data = data,
            chains = 4,
-           cores = 4)
+           cores = 4,
+           log_lik = TRUE)
 ```
 
+O segundo modelo considera o pooling parcial, colocando mais um nível de parametrização nos efeitos aleatórios, nos nossos dados, são o efeito da espécie e o efeito da bandeja. Mesmo escolhendo o mesmo grupo de espécies, pode ter diferenças entre elas. Com as bandejas, foram colocadas em camêras de germinação, com luz controlada, mas em prateleiras, que pode causar talvez diferenças, mesmo trocando elas de lugar frequentemente. 
+```{r}
+m2_f <- alist(
+  sucesso ~ dbinom(15, p),
+  logit(p) <- a + b_trat*trat + b_esp[especie_id] + b_band[bandeja],
+  a ~ dnorm(1.38, 0.56),
+  b_trat ~ dnorm(0, 1),
+  b_esp[especie_id] ~ dnorm(0, sigma_sp),
+  b_band[bandeja] ~ dnorm(0, sigma_band),
+  c(sigma_sp, sigma_band) ~ dexp(1)
+)
+
+m2 <- ulam(m2_f,
+           data = data,
+           chains = 4,
+           cores = 4,
+           log_lik = TRUE)
+```
+
+O terceiro modelo é o não centrado, com pooling parcial.
+```{r}
+m2_ncf <- alist(
+  sucesso ~ dbinom(15, p),
+  logit(p) <- a + b_trat*trat +  z_esp[especie_id]*sigma_sp + z_band[bandeja]*sigma_band,
+  a ~ dnorm(1.38, 0.56),
+  b_trat ~ dnorm(0, 1),
+  z_esp[especie_id] ~ dnorm(0, 1),
+  z_band[bandeja] ~ dnorm(0, 1),
+  sigma_sp ~ dexp(1),
+  sigma_band ~ dexp(1)
+)
+
+m2_nc <- ulam(m2_ncf,
+           data = data,
+           chains = 4,
+           cores = 4,
+           log_lik = TRUE)
+```
 
 ### Análises de convergência dos modelos
 ```{r}
 precis(m1, depth = 2)
-precis(m2) #vish, ta com uns valores meio ruins
-precis(m3)
+precis(m2, depth =2)
+precis(m2_nc, depth = 2)
+
+draws <- attr(m1, "cstanfit")$draws(format = "draws_array")
+bayesplot::mcmc_trace(draws, pars = c("a", "b_trat", "b_band", "b_esp"))
+bayesplot::mcmc_dens_overlay(draws, pars = c("a", "b_trat", "b_band", "b_esp"))
 ```
 
 ### Comparação entre modelos
 ```{r}
-compare(m1,m2,m3) # ta com erro aqui
+compare(m1,m2,m2_nc)
 ```
 
 ## Posterior
 ```{r}
-data_en <- ensemble(m1,m2,m3, data=data)
+post_m1 <- extract.samples(m1)
+post_m2 <- extract.samples(m2)
+post_m2_nc <- extract.samples(m2_nc)
 ```
 
 ```{r}
-post_m1 <- extract.samples(m1)
+y_rep <- matrix(
+  rbinom(
+    n = length(post_m2$p),
+    size = 15,
+    prob = post_m2$p
+  ),
+  nrow = 2000,
+  ncol = 90
+)
 
-# plot vazio
-plot(0,0, type="n", xlab="tratamentos", ylab="germinação", ylim=c(0,1), xlim=c(1,3), xaxt='n')
-axis(1, at=1:3, labels=c('agua', '25%', '50%'))
+set.seed(123)
 
-# plot raw data
+n_sim <- 20
+ids <- sample(seq_len(nrow(y_rep)), n_sim)
 
+dados_sim <- data.frame(
+  sucesso = as.vector(t(y_rep[ids, ])),
+  obs_id = rep(seq_len(nrow(data)), times = n_sim),
+  simulacao = rep(ids, each = nrow(data))
+)
 
-# sobrepondo predições da posterior
+dados_sim$especie <- data$especie[dados_sim$obs_id]
+dados_sim$tratamento <- data$tratamento[dados_sim$obs_id]
 
+ggplot() +
+  geom_point(
+    data = dados_sim,
+    aes(x = tratamento, y = sucesso),
+    color = "red",
+    alpha = 0.05,
+    size = 2,
+  ) +
+  geom_point(
+    data = data,
+    aes(x = tratamento, y = sucesso),
+    color = "black",
+    shape = 18,
+    size = 2,
+  ) +
+  
+  facet_wrap(~especie, nrow = 1) +
 
-# Resultados e discussão
+  labs(
+    x = "tratamento",
+    y = "sucesso",
+  ) +
+
+  theme_classic()
 ```
+
+
+
+```{r}
+set.seed(13)
+
+n <- 4000
+
+prior <- list(
+  a = rnorm(n, mean = 1.38, sd = 0.56),
+  b_trat = rnorm(n, mean = 0, sd = 1),
+  b_band = rnorm(n, mean = 0, sd = 1),
+  b_esp = rnorm(n, mean = 0, sd = 1)
+)
+
+draws_to_long <- function(samples, distribution) {
+  do.call(rbind, lapply(names(samples), function(parameter) {
+    data.frame(
+      parameter = parameter,
+      value = as.numeric(samples[[parameter]]),
+      distribution = distribution
+    )
+  }))
+}
+
+draws <- rbind(
+  draws_to_long(prior, "A priori"),
+  draws_to_long(post_m1, "A posteriori")
+)
+
+
+# Plotar as distribuições
+ggplot(draws, aes(x = value, color = distribution,
+                  fill = distribution)) +
+  geom_density(alpha = 0.15) +
+  facet_wrap(~parameter, scales = "free") +
+  scale_color_manual(
+    values = c("A priori" = "firebrick",
+               "A posteriori" = "steelblue")
+  ) +
+  scale_fill_manual(
+    values = c("A priori" = "firebrick",
+               "A posteriori" = "steelblue")
+  ) +
+  labs(
+    x = "Valor do parâmetro",
+    y = "Densidade",
+    color = NULL,
+    fill = NULL
+  ) +
+  theme_minimal()
+```
+
