@@ -63,6 +63,7 @@ ggplot(data, aes(x=tratamento, y=sucesso, fill=especie)) +
 As funções que serão usadas posteriormente não reconhece as variáveis categóricas, sendo necessário criar um index para cada uma. Esse index será usado futuramente para reconhecer cada categoria dentro dos grupos. Além disso, mudamos o nome dos tratamentos.
 ```{r}
 data$especie_id <- as.integer(as.factor(data$especie))
+data$tratamento_id <- as.integer(as.factor(data$tratamento))
 
 data <- data %>%
   mutate(trat = case_when(
@@ -88,10 +89,10 @@ O primero modelo considera todos os fatores envolvidos sem pooling
 ```{r}
 m1_f <- alist(
   sucesso ~ dbinom(15, p),
-  logit(p) <- a + b_trat*trat + b_esp[especie_id] + b_band[bandeja],
+  logit(p) <- a + b_trat[tratamento_id] + b_esp[especie_id] + b_band[bandeja],
 
-  a ~ dnorm(1.38, 0.56),
-  b_trat ~ dnorm(0, 1),
+  a ~ dnorm(1.38, 0.56), # talvez esse dq esteja muito restrito
+  b_trat[tratamento_id] ~ dnorm(0, 1), #pode reduzir esses valores de 1
   b_esp[especie_id] ~ dnorm(0, 1),
   b_band[bandeja] ~ dnorm(0, 1)
 )
@@ -101,15 +102,17 @@ m1 <- ulam(m1_f,
            chains = 4,
            cores = 4,
            log_lik = TRUE)
+
+summary(m1)
 ```
 
 O segundo modelo considera o pooling parcial, colocando mais um nível de parametrização nos efeitos aleatórios, nos nossos dados, são o efeito da espécie e o efeito da bandeja. Mesmo escolhendo o mesmo grupo de espécies, pode ter diferenças entre elas. Com as bandejas, foram colocadas em camêras de germinação, com luz controlada, mas em prateleiras, que pode causar talvez diferenças, mesmo trocando elas de lugar frequentemente. 
 ```{r}
 m2_f <- alist(
   sucesso ~ dbinom(15, p),
-  logit(p) <- a + b_trat*trat + b_esp[especie_id] + b_band[bandeja],
+  logit(p) <- a + b_trat[tratamento_id] + b_esp[especie_id] + b_band[bandeja],
   a ~ dnorm(1.38, 0.56),
-  b_trat ~ dnorm(0, 1),
+  b_trat[tratamento_id] ~ dnorm(0, 1),
   b_esp[especie_id] ~ dnorm(0, sigma_sp),
   b_band[bandeja] ~ dnorm(0, sigma_band),
   c(sigma_sp, sigma_band) ~ dexp(1)
@@ -126,9 +129,9 @@ O terceiro modelo é o não centrado, com pooling parcial.
 ```{r}
 m2_ncf <- alist(
   sucesso ~ dbinom(15, p),
-  logit(p) <- a + b_trat*trat +  z_esp[especie_id]*sigma_sp + z_band[bandeja]*sigma_band,
+  logit(p) <- a + b_trat[tratamento_id] +  z_esp[especie_id]*sigma_sp + z_band[bandeja]*sigma_band,
   a ~ dnorm(1.38, 0.56),
-  b_trat ~ dnorm(0, 1),
+  b_trat[tratamento_id] ~ dnorm(0, 1),
   z_esp[especie_id] ~ dnorm(0, 1),
   z_band[bandeja] ~ dnorm(0, 1),
   sigma_sp ~ dexp(1),
@@ -149,7 +152,9 @@ precis(m2, depth =2)
 precis(m2_nc, depth = 2)
 
 draws <- attr(m1, "cstanfit")$draws(format = "draws_array")
-bayesplot::mcmc_trace(draws, pars = c("a", "b_trat", "b_band", "b_esp"))
+
+bayesplot::mcmc_trace(draws, pars = c("a", "b_trat"))
+
 bayesplot::mcmc_dens_overlay(draws, pars = c("a", "b_trat", "b_band", "b_esp"))
 ```
 
@@ -162,10 +167,15 @@ compare(m1,m2,m2_nc)
 ```{r}
 post_m1 <- extract.samples(m1)
 post_m2 <- extract.samples(m2)
-post_m2_nc <- extract.samples(m2_nc)
+post_m2_nc <- extract.samples(m2_nc)  #voltar para escala mod hieqr1
 ```
 
+
+Sobreposição entre previsto e os dados reais
 ```{r}
+##### fazer isso usando função sim para m2_nc
+
+
 y_rep <- matrix(
   rbinom(
     n = length(post_m2$p),
@@ -218,8 +228,9 @@ ggplot() +
 
 
 
+Comparação entre posteriori e priors do m1
 ```{r}
-set.seed(13)
+set.seed(123)
 
 n <- 4000
 
@@ -243,6 +254,59 @@ draws_to_long <- function(samples, distribution) {
 draws <- rbind(
   draws_to_long(prior, "A priori"),
   draws_to_long(post_m1, "A posteriori")
+)
+
+
+# Plotar as distribuições
+ggplot(draws, aes(x = value, color = distribution,
+                  fill = distribution)) +
+  geom_density(alpha = 0.15) +
+  facet_wrap(~parameter, scales = "free") +
+  scale_color_manual(
+    values = c("A priori" = "firebrick",
+               "A posteriori" = "steelblue")
+  ) +
+  scale_fill_manual(
+    values = c("A priori" = "firebrick",
+               "A posteriori" = "steelblue")
+  ) +
+  labs(
+    x = "Valor do parâmetro",
+    y = "Densidade",
+    color = NULL,
+    fill = NULL
+  ) +
+  theme_minimal()
+```
+
+Comparação entre posteriori e priors do m2
+```{r}
+set.seed(13)
+
+n <- 4000
+
+prior <- list(
+  a = rnorm(n, mean = 1.38, sd = 0.56),
+  b_trat = rnorm(n, mean = 0, sd = 1),
+  b_band = rnorm(n, mean = 0, sd = 1),
+  b_esp = rnorm(n, mean = 0, sd = 1),
+  sigma_band = rexp(n, rate = 1),
+  sigma_sp = rexp(n, rate = 1)
+)
+
+draws_to_long <- function(samples, distribution) {
+  do.call(rbind, lapply(names(samples), function(parameter) {
+    data.frame(
+      parameter = parameter,
+      value = as.numeric(samples[[parameter]]),
+      distribution = distribution
+    )
+  }))
+}
+
+draws <- rbind(
+  draws_to_long(prior, "A priori"),
+  draws_to_long(post_m2, "A posteriori")
 )
 
 
