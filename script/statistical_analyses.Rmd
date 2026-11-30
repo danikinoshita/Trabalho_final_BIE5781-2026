@@ -64,13 +64,6 @@ As funções que serão usadas posteriormente não reconhece as variáveis categ
 ```{r}
 data$especie_id <- as.integer(as.factor(data$especie))
 data$tratamento_id <- as.integer(as.factor(data$tratamento))
-
-data <- data %>%
-  mutate(trat = case_when(
-    tratamento == "agua" ~ 0,
-    tratamento == "trat25" ~ 0.25,
-    tratamento == "trat50" ~ 0.5
-  ))
 ```
 
 # Modelo Binomial
@@ -163,28 +156,19 @@ bayesplot::mcmc_dens_overlay(draws, pars = c("a", "b_trat", "b_band", "b_esp"))
 compare(m1,m2,m2_nc)
 ```
 
-## Posterior
+:::
+Dado a comparação entre os modelos, decidimos prosseguir com o m2_nc.
+:::
+
+# Posterior
 ```{r}
-post_m1 <- extract.samples(m1)
-post_m2 <- extract.samples(m2)
 post_m2_nc <- extract.samples(m2_nc)  #voltar para escala mod hieqr1
 ```
 
-
-Sobreposição entre previsto e os dados reais
+###Sobreposição entre previsto e os dados reais
 ```{r}
-##### fazer isso usando função sim para m2_nc
-
-
-y_rep <- matrix(
-  rbinom(
-    n = length(post_m2$p),
-    size = 15,
-    prob = post_m2$p
-  ),
-  nrow = 2000,
-  ncol = 90
-)
+# Usando a função sim para cruar uma matriz com os elementos da posterior
+y_rep <- sim(m2_nc, data, n=1000, post_m2_nc)
 
 set.seed(123)
 
@@ -200,6 +184,7 @@ dados_sim <- data.frame(
 dados_sim$especie <- data$especie[dados_sim$obs_id]
 dados_sim$tratamento <- data$tratamento[dados_sim$obs_id]
 
+# Criando um gráfico que sobrepões os dados observados (data=data) com os dados simulados da posterior (data=dados_sim)
 ggplot() +
   geom_point(
     data = dados_sim,
@@ -227,8 +212,9 @@ ggplot() +
 ```
 
 
+### Comparação entre posteriori e priors do m1
+***tem que fazer gráficos separados para cada espécie e tratamento***
 
-Comparação entre posteriori e priors do m1
 ```{r}
 set.seed(123)
 
@@ -237,9 +223,14 @@ n <- 4000
 prior <- list(
   a = rnorm(n, mean = 1.38, sd = 0.56),
   b_trat = rnorm(n, mean = 0, sd = 1),
-  b_band = rnorm(n, mean = 0, sd = 1),
-  b_esp = rnorm(n, mean = 0, sd = 1)
+  z_band = rnorm(n, mean = 0, sd = 1),
+  z_esp = rnorm(n, mean = 0, sd = 1)
 )
+
+post_filtrado <- post_m2_nc
+
+post_filtrado$b_esp <- post_m2_nc$b_esp[, 1, drop = FALSE]
+
 
 draws_to_long <- function(samples, distribution) {
   do.call(rbind, lapply(names(samples), function(parameter) {
@@ -253,14 +244,13 @@ draws_to_long <- function(samples, distribution) {
 
 draws <- rbind(
   draws_to_long(prior, "A priori"),
-  draws_to_long(post_m1, "A posteriori")
+  draws_to_long(post_filtrado,"A posteriori")
 )
 
 
 # Plotar as distribuições
-ggplot(draws, aes(x = value, color = distribution,
-                  fill = distribution)) +
-  geom_density(alpha = 0.15) +
+ggplot(draws, aes(x = value, color = distribution, fill = distribution)) +
+  geom_density(alpha = 0.2) +
   facet_wrap(~parameter, scales = "free") +
   scale_color_manual(
     values = c("A priori" = "firebrick",
@@ -279,56 +269,6 @@ ggplot(draws, aes(x = value, color = distribution,
   theme_minimal()
 ```
 
-Comparação entre posteriori e priors do m2
-```{r}
-set.seed(13)
+# Conclusão
 
-n <- 4000
-
-prior <- list(
-  a = rnorm(n, mean = 1.38, sd = 0.56),
-  b_trat = rnorm(n, mean = 0, sd = 1),
-  b_band = rnorm(n, mean = 0, sd = 1),
-  b_esp = rnorm(n, mean = 0, sd = 1),
-  sigma_band = rexp(n, rate = 1),
-  sigma_sp = rexp(n, rate = 1)
-)
-
-draws_to_long <- function(samples, distribution) {
-  do.call(rbind, lapply(names(samples), function(parameter) {
-    data.frame(
-      parameter = parameter,
-      value = as.numeric(samples[[parameter]]),
-      distribution = distribution
-    )
-  }))
-}
-
-draws <- rbind(
-  draws_to_long(prior, "A priori"),
-  draws_to_long(post_m2, "A posteriori")
-)
-
-
-# Plotar as distribuições
-ggplot(draws, aes(x = value, color = distribution,
-                  fill = distribution)) +
-  geom_density(alpha = 0.15) +
-  facet_wrap(~parameter, scales = "free") +
-  scale_color_manual(
-    values = c("A priori" = "firebrick",
-               "A posteriori" = "steelblue")
-  ) +
-  scale_fill_manual(
-    values = c("A priori" = "firebrick",
-               "A posteriori" = "steelblue")
-  ) +
-  labs(
-    x = "Valor do parâmetro",
-    y = "Densidade",
-    color = NULL,
-    fill = NULL
-  ) +
-  theme_minimal()
-```
 
