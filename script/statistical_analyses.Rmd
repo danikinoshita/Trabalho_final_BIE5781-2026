@@ -65,19 +65,16 @@ As funções que serão usadas posteriormente não reconhece as variáveis categ
 data$especie_id <- as.integer(as.factor(data$especie))
 data$tratamento_id <- as.integer(as.factor(data$tratamento))
 
-data <- data %>%
-  mutate(trat = case_when(
-    tratamento == "agua" ~ 0,
-    tratamento == "trat25" ~ 0.25,
-    tratamento == "trat50" ~ 0.5
-  ))
 ```
 
 # Modelo Binomial
 Definimos um modelo binomial em que investigamos a probabilidade de germinação em resposta ao tratamento, espécie e bandeja.
 
 ## Distribuições a priori
-*honestamente eu não sei direito quais seriam os priors daqui, acho q talvez deixar eles totalmente livre seja uma opção??*
+As priors foram definidas com base em uma média de germinação esperada de 80%. E um intervalo de desvio padrão ente 0.25 e 0.75.
+```{r}
+logit(0.8)
+```
 
 ## Especificação dos modelos
 
@@ -85,10 +82,10 @@ O primero modelo considera todos os fatores envolvidos sem pooling
 ```{r}
 m1_f <- alist(
   sucesso ~ dbinom(15, p),
-  logit(p) <- a + b_trat*trat + b_esp[especie_id] + b_band[bandeja],
+  logit(p) <- a + b_trat[tratamento_id] + b_esp[especie_id] + b_band[bandeja],
 
   a ~ dnorm(1.38, 0.56),
-  b_trat ~ dnorm(0, 1),
+  b_trat[tratamento_id] ~ dnorm(0, 1),
   b_esp[especie_id] ~ dnorm(0, 1),
   b_band[bandeja] ~ dnorm(0, 1)
 )
@@ -98,6 +95,7 @@ m1 <- ulam(m1_f,
            chains = 4,
            cores = 4,
            log_lik = TRUE)
+summary(m1)
 ```
 O segundo modelo considera o pooling parcial, colocando mais um nível de parametrização nos efeitos aleatórios, nos nossos dados, são o efeito da espécie e o efeito da bandeja. Mesmo escolhendo o mesmo grupo de espécies, pode ter diferenças entre elas. Com as bandejas, foram colocadas em camêras de germinação, com luz controlada, mas em prateleiras, que pode causar talvez diferenças, mesmo trocando elas de lugar frequentemente. 
 
@@ -105,9 +103,9 @@ O segundo modelo considera o pooling parcial, colocando mais um nível de parame
 ```{r}
 m2_f <- alist(
   sucesso ~ dbinom(15, p),
-  logit(p) <- a + b_trat*trat + b_esp[especie_id] + b_band[bandeja],
+  logit(p) <- a + b_trat[tratamento_id] + b_esp[especie_id] + b_band[bandeja],
   a ~ dnorm(1.38, 0.56),
-  b_trat ~ dnorm(0, 1),
+  b_trat[tratamento_id] ~ dnorm(0, 1),
   b_esp[especie_id] ~ dnorm(0, sigma_sp),
   b_band[bandeja] ~ dnorm(0, sigma_band),
   c(sigma_sp, sigma_band) ~ dexp(1)
@@ -125,9 +123,9 @@ O terceiro modelo é o não centrado, com pooling parcial
 ```{r}
 m2_ncf <- alist(
   sucesso ~ dbinom(15, p),
-  logit(p) <- a + b_trat*trat +  z_esp[especie_id]*sigma_sp + z_band[bandeja]*sigma_band,
+  logit(p) <- a + b_trat[tratamento_id] +  z_esp[especie_id]*sigma_sp + z_band[bandeja]*sigma_band,
   a ~ dnorm(1.38, 0.56),
-  b_trat ~ dnorm(0, 1),
+  b_trat[tratamento_id] ~ dnorm(0, 1),
   z_esp[especie_id] ~ dnorm(0, 1),
   z_band[bandeja] ~ dnorm(0, 1),
   sigma_sp ~ dexp(1),
@@ -164,8 +162,85 @@ exp(0)
 
 ## Posterior
 ```{r}
-data_en <- ensemble(m1,m2,m3, data=data)
+post_m2_nc <- extract.samples(m2_nc)  #voltar para escala mod hieqr1
+
+# Escolhemos o modelo não centrado, o efeito da espécie tem o z_esp e o sigma, a mesma coisa as bandejas. Para os previstos na escala original, temos interesse das espécies
+
+efeito_esp <- post_m2_nc$z_esp * as.vector(post_m2_nc$sigma_sp)   # matriz amostras x espécies, solução de colocar como as.vector porque o sigma é só um e precisa ser repetido
+
+# Probabilidades por espécie, por tratamento, fazendo uma função da espécie e do tratamento
+
+p_esp_trat <- function(esp, trat) {
+  inv_logit(post_m2_nc$a + post_m2_nc$b_trat[, trat] + efeito_esp[, esp])
+}
+# A partir da função obtemos os valores
+p11 <- p_esp_trat(1, 1)      # cytharexlyum na agua
+mean(p11); PI(p11)
+
+# Todas as combinações 
+
+comb <- expand.grid(especie = 1:3, tratamento = 1:3)
+
+res <- lapply(1:nrow(comb), function(i) {
+  p <- p_esp_trat(comb$especie[i], comb$tratamento[i])
+  data.frame(
+    especie    = comb$especie[i],
+    tratamento = comb$tratamento[i],
+    media      = mean(p),
+    lower      = PI(p)[1],
+    upper      = PI(p)[2]
+  )
+})
+
+tabela <- do.call(rbind, res)
+tabela[, 3:5] <- round(tabela[, 3:5], 2)
+tabela
+
+# Diferença entre tratamentos, contraste
+
+dif <- p_esp_trat(3, 2) - p_esp_trat(3, 1)
+mean(dif); PI(dif)
+
+
+# Com 3 niveis, há tres contrastes por espécie
+
+pares <- list(c(2,1), c(3,1), c(3,2))
+
+contrastes <- do.call(rbind, lapply(1:3, function(e) {
+  do.call(rbind, lapply(pares, function(p) {
+    d <- p_esp_trat(e, p[1]) - p_esp_trat(e, p[2])
+    data.frame(especie = e,
+               contraste = paste(p[1], "-", p[2]),
+               media = mean(d),
+               lower = PI(d)[1],
+               upper = PI(d)[2])
+  }))
+}))
+
+contrastes[, 3:5] <- round(contrastes[, 3:5], 2)
+contrastes
 ```
+
+```{r}
+draws <- attr(m2, "cstanfit")$draws(format = "draws_array")
+bayesplot::mcmc_trace(draws, pars = c("a", "b_trat", "b_band", "b_esp"))
+bayesplot::mcmc_dens_overlay(draws, pars = c("a", "b_trat", "b_band", "b_esp"))
+```
+
+```{r}
+draws <- attr(m2, "cstanfit")$draws(format = "draws_array")
+
+# escalares + hiperparâmetros
+bayesplot::mcmc_trace(draws, pars = c("a", "b_trat", "sigma_sp", "sigma_band"))
+
+# vetores (todos os elementos)
+bayesplot::mcmc_trace(draws, regex_pars = "^b_esp")
+bayesplot::mcmc_trace(draws, regex_pars = "^b_band")
+
+bayesplot::mcmc_dens_overlay(draws, regex_pars = "^b_esp")
+bayesplot::mcmc_dens_overlay(draws, regex_pars = "^b_band")
+```
+
 
 ```{r}
 post_m1 <- extract.samples(m1)
