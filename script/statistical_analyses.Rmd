@@ -13,7 +13,7 @@ library(rethinking)
 
 A alelopatia é um mecanismo que pode resultar em vantagem competitiva de plantas exóticas invasoras. Por meio da liberação de substâncias tóxicas (aleloquímicos), a planta exótica invasora pode inibir diretamente a planta alvo nativa afetando a germinação ou sobrevivência.
 
-No Brasil, Leucaena leucocephala é uma planta exótica invasora que apresenta substâncias
+No Brasil, _Leucaena leucocephala_ é uma planta exótica invasora que apresenta substâncias
 alelopáticas, mas apesar de invadir diversos ambientes naturais, poucos trabalhos testaram o efeito alelopático da leucena em espécies nativas dos ambientes invadidos.
 
 Neste contexto, o objetivo desse estudo é investigar experimentalmente se Leucaena
@@ -40,6 +40,36 @@ Foram 10 bandejas, cada bandeja com os tratamentos, 15 sementes por bandeja, por
 data <- read.csv(here("data","species_germination.csv"), header = T, sep = ",")
 ```
 
+Eu vou criar duas "fake data" para verificação
+```{r}
+dfake_sig <- expand.grid(
+  especie = c("schinus", "lithraea", "citharexylum"),
+  bandeja = 1:10,
+  tratamento = c("trat50", "trat25", "agua")
+) %>%
+  mutate(
+    numerototal = 15,
+    p = case_when(
+      tratamento == "agua" ~ 0.9,
+      tratamento == "trat25" ~ 0.5,
+      tratamento == "trat50" ~ 0.1
+    ),
+    sucesso = rbinom(nrow(.), size = numerototal, prob = p),
+    fracasso = numerototal - sucesso,
+  )
+
+dfake_ns <-  expand.grid(
+  especie = c("schinus", "lithraea", "citharexylum"),
+  bandeja = 1:10,
+  tratamento = c("trat50", "trat25", "agua")
+) %>%
+  mutate(
+    numerototal = 15,
+    sucesso = rbinom(nrow(.), size = numerototal, prob = 0.5),
+    fracasso = numerototal - sucesso,
+  )
+```
+
 ### Descrição dos dados
 
 O data frame "data" contém o resultado do experimento de germinação descrito. Exitem 6 colunas correspondentes a:
@@ -52,8 +82,10 @@ O data frame "data" contém o resultado do experimento de germinação descrito.
 6) numerototal: número total de sementes por tratamento em cada bandeja, sempre equivalente a 15
 
 ### vizualização dos dados
+
+*voltar para porcentagem*
 ```{r}
-ggplot(data, aes(x=tratamento, y=sucesso, fill=especie)) + 
+ggplot(dfake_sig, aes(x=tratamento, y=sucesso, fill=especie)) + 
     geom_boxplot() +
   theme_classic ()
 ```
@@ -71,7 +103,7 @@ Definimos um modelo binomial em que investigamos a probabilidade de germinação
 
 ## Distribuições a priori
 
-As priors foram definidas com base em uma média de germinação esperada de 80%. E um intervalo de desvio padrão ente 0.25 e 0.75.
+As priors foram definidas com base em uma média de germinação esperada de 80%. Usamos o logit de 0.75 (limite superior) dividiu pelo valor crítico de 1,96.
 ```{r}
 logit(0.8)
 ```
@@ -142,7 +174,7 @@ m2_nc <- ulam(m2_ncf,
 ```{r}
 precis(m1, depth = 2)
 precis(m2, depth =2)
-precis(m2_nc, depth = 2)
+plot(precis(m2_nc, depth = 2))
 
 draws <- attr(m1, "cstanfit")$draws(format = "draws_array")
 
@@ -229,7 +261,8 @@ prior <- list(
 
 post_filtrado <- post_m2_nc
 
-post_filtrado$b_esp <- post_m2_nc$b_esp[, 1, drop = FALSE]
+post_filtrado$z_esp <- post_m2_nc$z_esp[, 2, drop = FALSE]
+post_filtrado$b_trat <- post_m2_nc$b_trat[, 1, drop = FALSE]
 
 
 draws_to_long <- function(samples, distribution) {

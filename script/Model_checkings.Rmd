@@ -1,0 +1,191 @@
+---
+title: "Model_checkings"
+output: html_document
+---
+
+Nós criamos dois dataset fakes:
+
+"fakedatasetsig" no qual o efeito do extrato de Leucena causava diminuição na probabilidade de germinação
+
+"fake dtaset nao sig" no qual o extrato de Leucena não tinha efeito sobre a probabilidade de germinação
+
+Esses dois datasets foram criados como mode de checar a validade do modelo que estamos usando e se os resultados de fato convergem para o esperado.
+
+
+
+Os dois datasets possuem a mesma estrutura do dataset original, porém com as probabilidades de germinação conhecidas, amostradas com "rbinom"
+
+```{r}
+
+dfake_sig <- expand.grid(
+  especie = c("schinus", "lithraea", "citharexylum"),
+  bandeja = 1:10,
+  tratamento = c("trat50", "trat25", "agua")
+) %>%
+  mutate(
+    numerototal = 15,
+    p = case_when(
+      tratamento == "agua" ~ 0.9,
+      tratamento == "trat25" ~ 0.5,
+      tratamento == "trat50" ~ 0.1
+    ),
+    sucesso = rbinom(nrow(.), size = numerototal, prob = p),
+    fracasso = numerototal - sucesso,
+  )
+
+dfake_ns <-  expand.grid(
+  especie = c("schinus", "lithraea", "citharexylum"),
+  bandeja = 1:10,
+  tratamento = c("trat50", "trat25", "agua")
+) %>%
+  mutate(
+    numerototal = 15,
+    sucesso = rbinom(nrow(.), size = numerototal, prob = 0.5),
+    fracasso = numerototal - sucesso,
+  )
+```
+
+
+Assim como no dataset origina, nós indexamos.
+
+```{r}
+
+dfake_sig$especie_id <- as.integer(as.factor(dfake_sig$especie))
+dfake_sig$tratamento <- factor(
+  dfake_sig$tratamento,
+  levels = c("agua", "trat25", "trat50")
+)
+dfake_sig$tratamento_id <- as.integer(as.factor(dfake_sig$tratamento))
+
+dfake_ns$especie_id <- as.integer(as.factor(dfake_ns$especie))
+dfake_ns$tratamento <- factor(
+  dfake_ns$tratamento,
+  levels = c("agua", "trat25", "trat50")
+)
+dfake_ns$tratamento_id <- as.integer(as.factor(dfake_ns$tratamento))
+```
+
+
+
+
+# Model checking
+
+Dado que o modelo escolhido foi `m2_nc`, nós iremos seguir conferindo esse mdesmo modelo com os dois datasets. O esperado é que, se o modelo estiver correto, o dataset bla bla resulte em somente efeito entre os tratamentos e o datset bla bla bka não retorno efeitos significativos dos parêmetros.
+
+```{r}
+m_fakesig <- alist(
+  sucesso ~ dbinom(15, p),
+  logit(p) <- a + b_trat[tratamento_id] +  z_esp[especie_id]*sigma_sp + z_band[bandeja]*sigma_band,
+  a ~ dnorm(1.38, 0.56),
+  b_trat[tratamento_id] ~ dnorm(0, 1),
+  z_esp[especie_id] ~ dnorm(0, 1),
+  z_band[bandeja] ~ dnorm(0, 1),
+  sigma_sp ~ dexp(1),
+  sigma_band ~ dexp(1)
+)
+
+m_fakes <- ulam(m_fakesig,
+           data = dfake_sig,
+           chains = 4,
+           cores = 4,
+           log_lik = TRUE)
+```
+
+```{r}
+m_fakensig <- alist(
+  sucesso ~ dbinom(15, p),
+  
+  logit(p) <- a + b_trat[tratamento_id] +  z_esp[especie_id]*sigma_sp + z_band[bandeja]*sigma_band,
+  
+  a ~ dnorm(1.38, 0.56),
+  
+  b_trat[tratamento_id] ~ dnorm(0, 1),
+  
+  z_esp[especie_id] ~ dnorm(0, 1),
+  z_band[bandeja] ~ dnorm(0, 1),
+  
+  sigma_sp ~ dexp(1),
+  sigma_band ~ dexp(1)
+)
+
+m_fakens <- ulam(m_fakensig,
+           data = dfake_ns,
+           chains = 4,
+           cores = 4,
+           log_lik = TRUE)
+```
+
+
+```{r}
+plot(precis (m_fakens, depth = 2))
+plot(precis (m_fakes, depth = 2))
+```
+
+
+```{r}
+post_m_fakes <- extract.samples(m_fakes)
+```
+
+
+
+
+
+
+```{r}
+set.seed(123)
+
+n <- 4000
+
+prior <- list(
+  a = rnorm(n, mean = 1.38, sd = 0.56),
+  b_trat = rnorm(n, mean = 0, sd = 1),
+  z_band = rnorm(n, mean = 0, sd = 1),
+  z_esp = rnorm(n, mean = 0, sd = 1)
+)
+
+post_filtrado <- post_m_fakes
+
+post_filtrado$z_esp <- post_m_fakes$z_esp[, 2, drop = FALSE]
+post_filtrado$b_trat <- post_m_fakes$b_trat[, 1, drop = FALSE]
+
+
+draws_to_long <- function(samples, distribution) {
+  do.call(rbind, lapply(names(samples), function(parameter) {
+    data.frame(
+      parameter = parameter,
+      value = as.numeric(samples[[parameter]]),
+      distribution = distribution
+    )
+  }))
+}
+
+draws <- rbind(
+  draws_to_long(prior, "A priori"),
+  draws_to_long(post_filtrado,"A posteriori")
+)
+
+
+# Plotar as distribuições
+ggplot(draws, aes(x = value, color = distribution, fill = distribution)) +
+  geom_density(alpha = 0.2) +
+  facet_wrap(~parameter, scales = "free") +
+  scale_color_manual(
+    values = c("A priori" = "firebrick",
+               "A posteriori" = "steelblue")
+  ) +
+  scale_fill_manual(
+    values = c("A priori" = "firebrick",
+               "A posteriori" = "steelblue")
+  ) +
+  labs(
+    x = "Valor do parâmetro",
+    y = "Densidade",
+    color = NULL,
+    fill = NULL
+  ) +
+  theme_minimal()
+```
+
+
+
+
