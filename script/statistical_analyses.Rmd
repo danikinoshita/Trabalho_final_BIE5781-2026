@@ -155,10 +155,9 @@ exp(-0.83)
 ```{r}
 compare(m1,m2,m2_nc)
 ```
+### Justificativa da escolha do modelo não centrado
 
-```{r}
-exp(0)
-```
+Quando fizemos a comparação entre os modelos, os valores de WAIC foram bem similares, entre 200.8 e 202.2 (checar se são esses valores mesmo). Seguindo o critério de WAIC o modelo escolhido seria o modelo sem pooling (o m1). Considerando a natureza dos dados, e como os valores foram parecidos, decidimos escolher o modelo não centrado. Essa parametrização é recomendado quando há pouca informação em cada grupo, que é o nosso caso: por espécie, germinaram poucas sementes, então tivemos muitos valores perto do zero. Isso pode gerar que e a posterior dos interceptos dependa muito do sigma. Nesse sentido, quando o sigma é pequeno, os interceptos ficam espremidos na média e quando o sigma é grande se espalham. Dessa forma a posteriori forma um funil, e separar o desvio padronizado do sigma ajuda. 
 
 ## Posterior
 ```{r}
@@ -174,9 +173,9 @@ p_esp_trat <- function(esp, trat) {
   inv_logit(post_m2_nc$a + post_m2_nc$b_trat[, trat] + efeito_esp[, esp])
 }
 # A partir da função obtemos os valores
-p11 <- p_esp_trat(1, 1)      # cytharexlyum na agua
-mean(p11); PI(p11)
-
+p31 <- p_esp_trat(3, 1)      # cytharexlyum na agua
+mean(p31); PI(p31)
+help("PI")
 # Todas as combinações 
 
 comb <- expand.grid(especie = 1:3, tratamento = 1:3)
@@ -219,7 +218,22 @@ contrastes <- do.call(rbind, lapply(1:3, function(e) {
 
 contrastes[, 3:5] <- round(contrastes[, 3:5], 2)
 contrastes
+
+## Contraste entre espécies 
+
+# Comparando Schinus e Lithraea na agua
+dif <- p_esp_trat(3, 1) - p_esp_trat(2, 1)
+mean(dif); PI(dif)
 ```
+
+### Discussão dos resultados
+
+Observamos nos resultados que os tratamentos não tiveram diferenças. O extrato da Leucena não teve efeito sobre a germinação das espécies. Isso deduzimos olhando para os contrastes, onde as diferenças entre os tratamentos foram iguais ou próximas de 0. Porém, encontramos diferenças entre as espécies. Por exemplo, na agua, a Schinus tem 20% a mais de chance de germinação do que Lithraea. 
+
+### Possível investigação futura
+
+Os resultados do modelo indicam que o extrato aquoso de Leucaena não tem efeitos negativos na germinação das espécies analisadas. Talvez, na germinação não tem efeito mas sim no crescimento das plântulas. É por isso que pensamos que uma possível investigação futura pode ser analisar o efeito do extrato aquoso de Leucaena com as mesmas concentrações utilizadas no experimento de germinação, mas medindo o crescimento das plântulas germinadas. Dessa forma, será possível avaliar se o efeito da Leucaena é no crescimento das plântulas e não na germinação. 
+
 
 ```{r}
 draws <- attr(m2, "cstanfit")$draws(format = "draws_array")
