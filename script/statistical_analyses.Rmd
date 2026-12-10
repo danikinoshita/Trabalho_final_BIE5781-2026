@@ -8,21 +8,29 @@ editor_options:
     wrap: 72
 ---
 
-Trabalho final da disciplina BIE5781/2026 - Introdução à modelagem estatística na pesquisa em biologia.
+Trabalho final da disciplina BIE5781/2026 - Introdução à modelagem
+estatística na pesquisa em biologia.
 
-- Docentes responsáveis:
-    - Diogo Amaral Rebouças de Melo (damelo@ib.usp.br)
-    - Paulo Inácio de Knegt López de Prado (prado@ib.usp.br)
-    - Gustavo Burin Ferreira (colaborador, arietebio@gmail.com)
-- Discentes:
-    - Daniela Airi Kinoshita
-    - Marianela Pini
+-   Docentes responsáveis:
+    -   Diogo Amaral Rebouças de Melo
+        ([damelo\@ib.usp.br](mailto:damelo@ib.usp.br){.email})
+    -   Paulo Inácio de Knegt López de Prado
+        ([prado\@ib.usp.br](mailto:prado@ib.usp.br){.email})
+    -   Gustavo Burin Ferreira (colaborador,
+        [arietebio\@gmail.com](mailto:arietebio@gmail.com){.email})
+-   Discentes:
+    -   Daniela Airi Kinoshita
+    -   Marianela Pini
 
-Dados utilizados pertencentes à dissertação de mestrado "Effects of the invasive legume *Leucaena leucocephala* on other plants: a meta-analytic and experimental approach" 
+Dados utilizados pertencentes à dissertação de mestrado "Effects of the
+invasive legume *Leucaena leucocephala* on other plants: a meta-analytic
+and experimental approach"
 
-Projeto disponível em: https://github.com/danikinoshita/Trabalho_final_BIE5781-2026.git
+Projeto disponível em:
+<https://github.com/danikinoshita/Trabalho_final_BIE5781-2026.git>
 
 ```{r}
+#| include: false
 library(here)
 library(ggplot2)
 library(dplyr)
@@ -138,6 +146,9 @@ logit(0.8)
 O primero modelo considera todos os fatores envolvidos sem pooling
 
 ```{r}
+#| echo: true
+#| message: false
+#| warning: false
 m1_f <- alist(
   sucesso ~ dbinom(15, p),
   logit(p) <- a + b_trat[tratamento_id] + b_esp[especie_id] + b_band[bandeja_id],
@@ -166,6 +177,9 @@ prateleiras, que pode causar talvez diferenças, mesmo trocando elas de
 lugar frequentemente.
 
 ```{r}
+#| echo: true
+#| message: false
+#| warning: false
 m2_f <- alist(
   sucesso ~ dbinom(15, p),
   logit(p) <- a + b_trat[tratamento_id] + b_esp[especie_id] + b_band[bandeja_id],
@@ -186,6 +200,9 @@ m2 <- ulam(m2_f,
 O terceiro modelo é o não centrado, com pooling parcial.
 
 ```{r}
+#| echo: true
+#| message: false
+#| warning: false
 m2_ncf <- alist(
   sucesso ~ dbinom(15, p),
   logit(p) <- a + b_trat[tratamento_id] +  z_esp[especie_id]*sigma_sp + z_band[bandeja_id]*sigma_band,
@@ -226,13 +243,14 @@ bem similares, entre aproximadamente 211 e 216. Seguindo o critério de
 WAIC o modelo escolhido seria o modelo sem pooling (o m1) pois esse
 modelo apresenta o valor de WAIC mais baixo. Considerando a natureza dos
 dados, e como os valores foram parecidos, decidimos escolher o **modelo
-não centrado (m2_nc)**. Essa parametrização é recomendada quando há pouca
-informação em cada grupo, que é o nosso caso: por espécie, germinaram
-poucas sementes, então tivemos muitos valores perto do zero. Isso pode
-gerar que e a posterior dos interceptos dependa muito do sigma. Nesse
-sentido, quando o sigma é pequeno, os interceptos ficam espremidos na
-média e quando o sigma é grande se espalham. Dessa forma a posteriori
-forma um funil, e separar o desvio padronizado do sigma ajuda.
+não centrado (m2_nc)**. Essa parametrização é recomendada quando há
+pouca informação em cada grupo, que é o nosso caso: por espécie,
+germinaram poucas sementes, então tivemos muitos valores perto do zero.
+Isso pode gerar que e a posterior dos interceptos dependa muito do
+sigma. Nesse sentido, quando o sigma é pequeno, os interceptos ficam
+espremidos na média e quando o sigma é grande se espalham. Dessa forma a
+posteriori forma um funil, e separar o desvio padronizado do sigma
+ajuda.
 :::
 
 ### Modelo final
