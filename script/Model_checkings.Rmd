@@ -1,0 +1,117 @@
+---
+title: "Model_checkings"
+output: html_document
+---
+
+Nós criamos dois dataset fakes:
+
+`data_s` no qual o efeito do extrato de Leucena causava diminuição na probabilidade de germinação
+
+`data_ns` nao sig" no qual o extrato de Leucena não tinha efeito sobre a probabilidade de germinação
+
+Esses dois datasets foram criados como mode de checar a validade do modelo que estamos usando e se os resultados de fato convergem para o esperado. Assim, usamos os mesmos modelos e códigos que foram usados com o conjunto de dados reais.
+
+
+# Construção dos conjuntos de dados.
+
+Os dois datasets possuem a mesma estrutura do dataset original, porém com as probabilidades de germinação conhecidas, amostradas com "rbinom"
+
+```{r}
+
+data_s <- expand.grid(
+  especie = c("schinus", "lithraea", "citharexylum"),
+  bandeja_id = 1:30,
+  tratamento = c("trat50", "trat25", "agua")
+) %>%
+  mutate(
+    numerototal = 15,
+    p = case_when(
+      tratamento == "agua" ~ 0.9,
+      tratamento == "trat25" ~ 0.5,
+      tratamento == "trat50" ~ 0.1
+    ),
+    sucesso = rbinom(nrow(.), size = numerototal, prob = p),
+    fracasso = numerototal - sucesso,
+  )
+
+data_ns <-  expand.grid(
+  especie = c("schinus", "lithraea", "citharexylum"),
+  bandeja_id = 1:30,
+  tratamento = c("trat50", "trat25", "agua")
+) %>%
+  mutate(
+    numerototal = 15,
+    sucesso = rbinom(nrow(.), size = numerototal, prob = 0.5),
+    fracasso = numerototal - sucesso,
+  )
+```
+
+
+Assim como no dataset original, nós indexamos as variáveis.
+```{r}
+
+data_s$especie_id <- as.integer(as.factor(data_s$especie))
+data_s$tratamento <- factor(
+  data_s$tratamento,
+  levels = c("agua", "trat25", "trat50")
+)
+data_s$tratamento_id <- as.integer(as.factor(data_s$tratamento))
+
+data_ns$especie_id <- as.integer(as.factor(data_ns$especie))
+data_ns$tratamento <- factor(
+  data_ns$tratamento,
+  levels = c("agua", "trat25", "trat50")
+)
+data_ns$tratamento_id <- as.integer(as.factor(data_ns$tratamento))
+```
+
+
+# Model checking
+
+Dado que o modelo escolhido foi `m2_nc`, nós iremos seguir conferindo esse mdesmo modelo com os dois datasets. O esperado é que, se o modelo estiver correto, o dataset `data_s` resulte em parâmetros que indiquem efeito entre os tratamentos e o dataset `data_ns` não retorne efeitos significativos dos parâmetros.
+
+```{r}
+m_sf <- alist(
+  sucesso ~ dbinom(15, p),
+  logit(p) <- a + b_trat[tratamento_id] +  z_esp[especie_id]*sigma_sp + z_band[bandeja_id]*sigma_band,
+  a ~ dnorm(1.38, 0.56),
+  b_trat[tratamento_id] ~ dnorm(0, 1),
+  z_esp[especie_id] ~ dnorm(0, 1),
+  z_band[bandeja_id] ~ dnorm(0, 1),
+  sigma_sp ~ dexp(1),
+  sigma_band ~ dexp(1)
+)
+
+m_s <- ulam(m_sf,
+           data = data_s,
+           chains = 4,
+           cores = 4,
+           log_lik = TRUE)
+```
+
+```{r}
+m_nsf <- alist(
+  sucesso ~ dbinom(15, p),
+  logit(p) <- a + b_trat[tratamento_id] +  z_esp[especie_id]*sigma_sp + z_band[bandeja_id]*sigma_band,
+  a ~ dnorm(1.38, 0.56),
+  b_trat[tratamento_id] ~ dnorm(0, 1),
+  z_esp[especie_id] ~ dnorm(0, 1),
+  z_band[bandeja_id] ~ dnorm(0, 1),
+  sigma_sp ~ dexp(1),
+  sigma_band ~ dexp(1)
+)
+
+m_ns <- ulam(m_nsf,
+           data = data_ns,
+           chains = 4,
+           cores = 4,
+           log_lik = TRUE)
+```
+
+```{r}
+plot(precis (m_ns, depth = 2))
+plot(precis (m_s, depth = 2))
+```
+::: {.callout-important}
+Os resultados deram de acordo com o esperado. Assim, concluimos que o nosso modelo está funcionando e rodando adequadamente, aumentando a confiabilidade dos nossos resultados reais para interpretação.
+:::
