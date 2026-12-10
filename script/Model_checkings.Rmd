@@ -5,21 +5,22 @@ output: html_document
 
 Nós criamos dois dataset fakes:
 
-"fakedatasetsig" no qual o efeito do extrato de Leucena causava diminuição na probabilidade de germinação
+`data_s` no qual o efeito do extrato de Leucena causava diminuição na probabilidade de germinação
 
-"fake dtaset nao sig" no qual o extrato de Leucena não tinha efeito sobre a probabilidade de germinação
+`data_ns` nao sig" no qual o extrato de Leucena não tinha efeito sobre a probabilidade de germinação
 
-Esses dois datasets foram criados como mode de checar a validade do modelo que estamos usando e se os resultados de fato convergem para o esperado.
+Esses dois datasets foram criados como mode de checar a validade do modelo que estamos usando e se os resultados de fato convergem para o esperado. Assim, usamos os mesmos modelos e códigos que foram usados com o conjunto de dados reais.
 
 
+# Construção dos conjuntos de dados.
 
 Os dois datasets possuem a mesma estrutura do dataset original, porém com as probabilidades de germinação conhecidas, amostradas com "rbinom"
 
 ```{r}
 
-dfake_sig <- expand.grid(
+data_s <- expand.grid(
   especie = c("schinus", "lithraea", "citharexylum"),
-  bandeja = 1:10,
+  bandeja_id = 1:30,
   tratamento = c("trat50", "trat25", "agua")
 ) %>%
   mutate(
@@ -33,9 +34,9 @@ dfake_sig <- expand.grid(
     fracasso = numerototal - sucesso,
   )
 
-dfake_ns <-  expand.grid(
+data_ns <-  expand.grid(
   especie = c("schinus", "lithraea", "citharexylum"),
-  bandeja = 1:10,
+  bandeja_id = 1:30,
   tratamento = c("trat50", "trat25", "agua")
 ) %>%
   mutate(
@@ -46,23 +47,23 @@ dfake_ns <-  expand.grid(
 ```
 
 
-Assim como no dataset origina, nós indexamos.
+Assim como no dataset original, nós indexamos as variáveis. Perceba que como 
 
 ```{r}
 
-dfake_sig$especie_id <- as.integer(as.factor(dfake_sig$especie))
-dfake_sig$tratamento <- factor(
+data_s$especie_id <- as.integer(as.factor(data_s$especie))
+data_s$tratamento <- factor(
   dfake_sig$tratamento,
   levels = c("agua", "trat25", "trat50")
 )
-dfake_sig$tratamento_id <- as.integer(as.factor(dfake_sig$tratamento))
+data_s$tratamento_id <- as.integer(as.factor(data_s$tratamento))
 
-dfake_ns$especie_id <- as.integer(as.factor(dfake_ns$especie))
-dfake_ns$tratamento <- factor(
+data_ns$especie_id <- as.integer(as.factor(data_ns$especie))
+data_ns$tratamento <- factor(
   dfake_ns$tratamento,
   levels = c("agua", "trat25", "trat50")
 )
-dfake_ns$tratamento_id <- as.integer(as.factor(dfake_ns$tratamento))
+data_ns$tratamento_id <- as.integer(as.factor(data_ns$tratamento))
 ```
 
 
@@ -73,63 +74,53 @@ dfake_ns$tratamento_id <- as.integer(as.factor(dfake_ns$tratamento))
 Dado que o modelo escolhido foi `m2_nc`, nós iremos seguir conferindo esse mdesmo modelo com os dois datasets. O esperado é que, se o modelo estiver correto, o dataset bla bla resulte em somente efeito entre os tratamentos e o datset bla bla bka não retorno efeitos significativos dos parêmetros.
 
 ```{r}
-m_fakesig <- alist(
+m_sf <- alist(
   sucesso ~ dbinom(15, p),
-  logit(p) <- a + b_trat[tratamento_id] +  z_esp[especie_id]*sigma_sp + z_band[bandeja]*sigma_band,
+  logit(p) <- a + b_trat[tratamento_id] +  z_esp[especie_id]*sigma_sp + z_band[bandeja_id]*sigma_band,
   a ~ dnorm(1.38, 0.56),
   b_trat[tratamento_id] ~ dnorm(0, 1),
   z_esp[especie_id] ~ dnorm(0, 1),
-  z_band[bandeja] ~ dnorm(0, 1),
+  z_band[bandeja_id] ~ dnorm(0, 1),
   sigma_sp ~ dexp(1),
   sigma_band ~ dexp(1)
 )
 
-m_fakes <- ulam(m_fakesig,
-           data = dfake_sig,
+m_s <- ulam(m_sf,
+           data = data_s,
            chains = 4,
            cores = 4,
            log_lik = TRUE)
 ```
 
 ```{r}
-m_fakensig <- alist(
+m_nsf <- alist(
   sucesso ~ dbinom(15, p),
-  
-  logit(p) <- a + b_trat[tratamento_id] +  z_esp[especie_id]*sigma_sp + z_band[bandeja]*sigma_band,
-  
+  logit(p) <- a + b_trat[tratamento_id] +  z_esp[especie_id]*sigma_sp + z_band[bandeja_id]*sigma_band,
   a ~ dnorm(1.38, 0.56),
-  
   b_trat[tratamento_id] ~ dnorm(0, 1),
-  
   z_esp[especie_id] ~ dnorm(0, 1),
-  z_band[bandeja] ~ dnorm(0, 1),
-  
+  z_band[bandeja_id] ~ dnorm(0, 1),
   sigma_sp ~ dexp(1),
   sigma_band ~ dexp(1)
 )
 
-m_fakens <- ulam(m_fakensig,
-           data = dfake_ns,
+m_ns <- ulam(m_nsf,
+           data = data_ns,
            chains = 4,
            cores = 4,
            log_lik = TRUE)
 ```
 
-
 ```{r}
-plot(precis (m_fakens, depth = 2))
-plot(precis (m_fakes, depth = 2))
+plot(precis (m_ns, depth = 2))
+plot(precis (m_s, depth = 2))
 ```
 
 
 ```{r}
-post_m_fakes <- extract.samples(m_fakes)
+post_m_s <- extract.samples(m_s)
+post_m_ns <- extract.samples(m_ns)
 ```
-
-
-
-
-
 
 ```{r}
 set.seed(123)

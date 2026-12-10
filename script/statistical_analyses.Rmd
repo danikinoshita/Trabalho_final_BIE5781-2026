@@ -2,6 +2,7 @@
 title: "statistical_analyses"
 output: html_document
 ---
+
 ```{r}
 library(here)
 library(ggplot2)
@@ -29,8 +30,8 @@ Experimento com três espécies nativas do Brasil, _Schinus terebinthifolia_, _L
 
 Três tratamentos: 
 1) controle: com água, 
-2) 2,5% de extrato aquoso de folhas de leucena 
-3) 5% de extrato aquoso de folhas de leucena
+2) 2,5% de extrato aquoso de folhas de Leucena 
+3) 5% de extrato aquoso de folhas de Leucena
 
 Foram 10 bandejas, cada bandeja com os tratamentos, 15 sementes por bandeja, por tratamento. No total foram 150 sementes por tratamento. Isso foi repetido separadamente para cada espécie.
 
@@ -40,35 +41,6 @@ Foram 10 bandejas, cada bandeja com os tratamentos, 15 sementes por bandeja, por
 data <- read.csv(here("data","species_germination.csv"), header = T, sep = ",")
 ```
 
-Eu vou criar duas "fake data" para verificação
-```{r}
-dfake_sig <- expand.grid(
-  especie = c("schinus", "lithraea", "citharexylum"),
-  bandeja = 1:10,
-  tratamento = c("trat50", "trat25", "agua")
-) %>%
-  mutate(
-    numerototal = 15,
-    p = case_when(
-      tratamento == "agua" ~ 0.9,
-      tratamento == "trat25" ~ 0.5,
-      tratamento == "trat50" ~ 0.1
-    ),
-    sucesso = rbinom(nrow(.), size = numerototal, prob = p),
-    fracasso = numerototal - sucesso,
-  )
-
-dfake_ns <-  expand.grid(
-  especie = c("schinus", "lithraea", "citharexylum"),
-  bandeja = 1:10,
-  tratamento = c("trat50", "trat25", "agua")
-) %>%
-  mutate(
-    numerototal = 15,
-    sucesso = rbinom(nrow(.), size = numerototal, prob = 0.5),
-    fracasso = numerototal - sucesso,
-  )
-```
 
 ### Descrição dos dados
 
@@ -83,20 +55,31 @@ O data frame "data" contém o resultado do experimento de germinação descrito.
 
 ### vizualização dos dados
 
-*voltar para porcentagem*
 ```{r}
-ggplot(dfake_sig, aes(x=tratamento, y=sucesso, fill=especie)) + 
+ggplot(data, aes(x=tratamento, y=sucesso, fill=especie)) + 
     geom_boxplot() +
   theme_classic ()
 ```
 
 ## Curadoria dos dados
 
-As funções que serão usadas posteriormente não reconhece as variáveis categóricas, sendo necessário criar um index para cada uma. Esse index será usado futuramente para reconhecer cada categoria dentro dos grupos. Além disso, mudamos o nome dos tratamentos.
+As funções que serão usadas posteriormente não reconhece as variáveis categóricas do jeito que elas estão escritas no data frame, sendo necessário criar um index para cada uma. Esse index será usado futuramente para reconhecer cada categoria dentro dos grupo. Além disso, as bandejas estão numeradas de 1 a 10, porém foram usadas 30 bandejas diferentes, sendo necessário mudar essa numeração.
+
 ```{r}
 data$especie_id <- as.integer(as.factor(data$especie))
 data$tratamento_id <- as.integer(as.factor(data$tratamento))
+data$bandeja_id <- 1:30
 ```
+
+Para as futuras etapas desse projeto, iremos usar as categorias `especie_id`, `tratamento_id`, e bandeja_id`. Na qual são atribuidas as dadas correspondências:
+
+_Schinus terebinthifolia_ = 3
+_Lithraea molleoides_ = 2
+_Citharexyllum myrianthum_ = 1
+
+água = 1
+extrato de 2,5% = 2
+extrato de 5% = 3
 
 # Modelo Binomial
 Definimos um modelo binomial em que investigamos a probabilidade de germinação em resposta ao tratamento, espécie e bandeja.
@@ -114,12 +97,12 @@ O primero modelo considera todos os fatores envolvidos sem pooling
 ```{r}
 m1_f <- alist(
   sucesso ~ dbinom(15, p),
-  logit(p) <- a + b_trat[tratamento_id] + b_esp[especie_id] + b_band[bandeja],
+  logit(p) <- a + b_trat[tratamento_id] + b_esp[especie_id] + b_band[bandeja_id],
 
-  a ~ dnorm(1.38, 0.56), # talvez esse dq esteja muito restrito
-  b_trat[tratamento_id] ~ dnorm(0, 1), #pode reduzir esses valores de 1
+  a ~ dnorm(1.38, 0.56), 
+  b_trat[tratamento_id] ~ dnorm(0, 1), 
   b_esp[especie_id] ~ dnorm(0, 1),
-  b_band[bandeja] ~ dnorm(0, 1)
+  b_band[bandeja_id] ~ dnorm(0, 1)
 )
 
 m1 <- ulam(m1_f,
@@ -135,11 +118,11 @@ O segundo modelo considera o pooling parcial, colocando mais um nível de parame
 ```{r}
 m2_f <- alist(
   sucesso ~ dbinom(15, p),
-  logit(p) <- a + b_trat[tratamento_id] + b_esp[especie_id] + b_band[bandeja],
+  logit(p) <- a + b_trat[tratamento_id] + b_esp[especie_id] + b_band[bandeja_id],
   a ~ dnorm(1.38, 0.56),
   b_trat[tratamento_id] ~ dnorm(0, 1),
   b_esp[especie_id] ~ dnorm(0, sigma_sp),
-  b_band[bandeja] ~ dnorm(0, sigma_band),
+  b_band[bandeja_id] ~ dnorm(0, sigma_band),
   c(sigma_sp, sigma_band) ~ dexp(1)
 )
 
@@ -154,11 +137,11 @@ O terceiro modelo é o não centrado, com pooling parcial.
 ```{r}
 m2_ncf <- alist(
   sucesso ~ dbinom(15, p),
-  logit(p) <- a + b_trat[tratamento_id] +  z_esp[especie_id]*sigma_sp + z_band[bandeja]*sigma_band,
+  logit(p) <- a + b_trat[tratamento_id] +  z_esp[especie_id]*sigma_sp + z_band[bandeja_id]*sigma_band,
   a ~ dnorm(1.38, 0.56),
   b_trat[tratamento_id] ~ dnorm(0, 1),
   z_esp[especie_id] ~ dnorm(0, 1),
-  z_band[bandeja] ~ dnorm(0, 1),
+  z_band[bandeja_id] ~ dnorm(0, 1),
   sigma_sp ~ dexp(1),
   sigma_band ~ dexp(1)
 )
@@ -173,15 +156,11 @@ m2_nc <- ulam(m2_ncf,
 ### Análises de convergência dos modelos
 ```{r}
 precis(m1, depth = 2)
-precis(m2, depth =2)
-plot(precis(m2_nc, depth = 2))
-
-draws <- attr(m1, "cstanfit")$draws(format = "draws_array")
-
-bayesplot::mcmc_trace(draws, pars = c("a", "b_trat"))
-
-bayesplot::mcmc_dens_overlay(draws, pars = c("a", "b_trat", "b_band", "b_esp"))
+precis(m2, depth = 2)
+precis(m2_nc, depth = 2)
 ```
+Todos os valores parecem estar de acordo.
+
 
 ### Comparação entre modelos
 ```{r}
@@ -189,15 +168,17 @@ compare(m1,m2,m2_nc)
 ```
 
 :::
-Dado a comparação entre os modelos, decidimos prosseguir com o m2_nc.
+Quando fizemos a comparação entre os modelos, os valores de WAIC foram bem similares, entre aproximadamente 211 e 216. Seguindo o critério de WAIC o modelo escolhido seria o modelo sem pooling (o m1) pois esse modelo apresenta o valor de WAIC mais baixo. Considerando a natureza dos dados, e como os valores foram parecidos, decidimos escolher o *modelo não centrado (m2_nc)*. Essa parametrização é recomendada quando há pouca informação em cada grupo, que é o nosso caso: por espécie, germinaram poucas sementes, então tivemos muitos valores perto do zero. Isso pode gerar que e a posterior dos interceptos dependa muito do sigma. Nesse sentido, quando o sigma é pequeno, os interceptos ficam espremidos na média e quando o sigma é grande se espalham. Dessa forma a posteriori forma um funil, e separar o desvio padronizado do sigma ajuda. 
 :::
 
 # Posterior
 ```{r}
-post_m2_nc <- extract.samples(m2_nc)  #voltar para escala mod hieqr1
+post_m2_nc <- extract.samples(m2_nc) 
 ```
 
-###Sobreposição entre previsto e os dados reais
+### Sobreposição entre previsto e os dados reais
+
+Para nos certificar de que o modelo escolhido está prevendo bem os dados, usamos a função sim, para obter os valores simulados pelo modelo m2_nc e sobrepô-los com os dados reais observados.
 ```{r}
 # Usando a função sim para cruar uma matriz com os elementos da posterior
 y_rep <- sim(m2_nc, data, n=1000, post_m2_nc)
@@ -243,9 +224,11 @@ ggplot() +
   theme_classic()
 ```
 
+### Comparação entre posteriori e priors do m2_nc
 
-### Comparação entre posteriori e priors do m1
-***tem que fazer gráficos separados para cada espécie e tratamento***
+Além dos valores previstos pelo modelo, também soprepomos a posteriori com a priori do nosso modelo para nos certificar de que ele estava se adequando aos dados.
+
+OBS: o código abaixo foi usado para realizar 9 conjuntos de gráficos diferentes modificando os termos indicados. Os gráficos estão salvos na pasta Outputs, e nomeados como "tratamento_espécie.png".
 
 ```{r}
 set.seed(123)
@@ -261,8 +244,9 @@ prior <- list(
 
 post_filtrado <- post_m2_nc
 
-post_filtrado$z_esp <- post_m2_nc$z_esp[, 2, drop = FALSE]
-post_filtrado$b_trat <- post_m2_nc$b_trat[, 1, drop = FALSE]
+# Aqui, mudamos o número em [, número, drop=FALSE] da espécie e do tratamento para analizar separadamente as combinações das três espécies e dos três tratamentos. 
+post_filtrado$z_esp <- post_m2_nc$z_esp[, 3, drop = FALSE]
+post_filtrado$b_trat <- post_m2_nc$b_trat[, 3, drop = FALSE]
 
 
 draws_to_long <- function(samples, distribution) {
@@ -279,7 +263,6 @@ draws <- rbind(
   draws_to_long(prior, "A priori"),
   draws_to_long(post_filtrado,"A posteriori")
 )
-
 
 # Plotar as distribuições
 ggplot(draws, aes(x = value, color = distribution, fill = distribution)) +
@@ -300,8 +283,86 @@ ggplot(draws, aes(x = value, color = distribution, fill = distribution)) +
     fill = NULL
   ) +
   theme_minimal()
+
+ggsave(filename = "50_schinus.png", path = here("outputs"))
 ```
 
+
+:::
+Além disso, também realizamos a checagem do modelo por meio de dois conjuntos de dados falsos simulados (veja o script: model_chekings.Rmd)
+:::
+
+# Resultados
+
+Escolhemos o modelo não centrado, o efeito da espécie tem o z_esp e o sigma, a mesma coisa as bandejas. Para os previstos na escala original, temos interesse das espécies.
+
+```{r}
+# matriz amostras x espécies, solução de colocar como as.vector, dado que o sigma é só um e precisa ser repetido
+efeito_esp <- post_m2_nc$z_esp * as.vector(post_m2_nc$sigma_sp)   
+```
+
+
+Para obter as probabilidades de germinação por espécie dentre cada tratamento, fizemos uma função da espécie e do tratamento.
+```{r}
+# Como usamos a função logit para construção do modelo, estamos usando a função inversa para retornar os valores para medidas reais.
+p_esp_trat <- function(esp, trat) {
+  inv_logit(post_m2_nc$a + post_m2_nc$b_trat[, trat] + efeito_esp[, esp])
+}
+
+# Com a função feita, podemos obter todas as combinações entre os três tratamentos e as três espécies.
+comb <- expand.grid(especie = 1:3, tratamento = 1:3)
+
+res <- lapply(1:nrow(comb), function(i) {
+  p <- p_esp_trat(comb$especie[i], comb$tratamento[i])
+  data.frame(
+    especie    = comb$especie[i],
+    tratamento = comb$tratamento[i],
+    media      = mean(p),
+    lower      = PI(p)[1],
+    upper      = PI(p)[2]
+  )
+})
+
+tabela <- do.call(rbind, res)
+tabela[, 3:5] <- round(tabela[, 3:5], 2)
+tabela # Gera uma tabela com as médias da probabilidade de germinação e o Intervalo de Predição de cada combinação de espécie e tratamento.
+
+```
+
+
+### Contrastes entre tratamentos
+
+```{r}
+pares <- list(c(2,1), c(3,1), c(3,2))
+
+contrastes <- do.call(rbind, lapply(1:3, function(e) {
+  do.call(rbind, lapply(pares, function(p) {
+    d <- p_esp_trat(e, p[1]) - p_esp_trat(e, p[2])
+    data.frame(especie = e,
+               contraste = paste(p[1], "-", p[2]),
+               media = mean(d),
+               lower = PI(d)[1],
+               upper = PI(d)[2])
+  }))
+}))
+
+contrastes[, 3:5] <- round(contrastes[, 3:5], 2)
+contrastes
+```
+
+### Contraste entre espécies 
+```{r}
+# Comparando Schinus e Lithraea na agua
+dif <- p_esp_trat(3, 1) - p_esp_trat(2, 1)
+mean(dif); PI(dif)
+```
+
+:::
+Observamos nos resultados que os tratamentos não tiveram diferenças. O extrato da Leucena não teve efeito sobre a germinação das espécies. Isso deduzimos olhando para os contrastes, onde as diferenças entre os tratamentos foram iguais ou próximas de 0. Porém, encontramos diferenças entre as espécies. Por exemplo, na agua, a Schinus tem 20% a mais de chance de germinação do que Lithraea. 
+:::
+
 # Conclusão
+
+Os resultados do modelo indicam que o extrato aquoso de Leucaena não tem efeitos negativos na germinação das espécies analisadas. Entretanto, sabe-se que a Leucaena é uma espécie invasora e ela tem sido registrada como prejudicial para outras plântas. Uma possível explicação é que o extrato de Leucaena não possui efeito na germinação, mas sim no crescimento das plântulas. Dessa forma, sugerimos que investigações futuras analizem o efeito do extrato aquoso de Leucaena no crescimento de plântulas germinadas,com as mesmas concentrações utilizadas no experimento de germinação. Assim, será possível avaliar se o efeito da Leucaena visa majoritariamente o crescimento das plântulas e não a germinação de sementes. 
 
 
