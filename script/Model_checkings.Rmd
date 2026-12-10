@@ -47,31 +47,28 @@ data_ns <-  expand.grid(
 ```
 
 
-Assim como no dataset original, nós indexamos as variáveis. Perceba que como 
-
+Assim como no dataset original, nós indexamos as variáveis.
 ```{r}
 
 data_s$especie_id <- as.integer(as.factor(data_s$especie))
 data_s$tratamento <- factor(
-  dfake_sig$tratamento,
+  data_s$tratamento,
   levels = c("agua", "trat25", "trat50")
 )
 data_s$tratamento_id <- as.integer(as.factor(data_s$tratamento))
 
 data_ns$especie_id <- as.integer(as.factor(data_ns$especie))
 data_ns$tratamento <- factor(
-  dfake_ns$tratamento,
+  data_ns$tratamento,
   levels = c("agua", "trat25", "trat50")
 )
 data_ns$tratamento_id <- as.integer(as.factor(data_ns$tratamento))
 ```
 
 
-
-
 # Model checking
 
-Dado que o modelo escolhido foi `m2_nc`, nós iremos seguir conferindo esse mdesmo modelo com os dois datasets. O esperado é que, se o modelo estiver correto, o dataset bla bla resulte em somente efeito entre os tratamentos e o datset bla bla bka não retorno efeitos significativos dos parêmetros.
+Dado que o modelo escolhido foi `m2_nc`, nós iremos seguir conferindo esse mdesmo modelo com os dois datasets. O esperado é que, se o modelo estiver correto, o dataset `data_s` resulte em parâmetros que indiquem efeito entre os tratamentos e o dataset `data_ns` não retorne efeitos significativos dos parâmetros.
 
 ```{r}
 m_sf <- alist(
@@ -115,68 +112,6 @@ m_ns <- ulam(m_nsf,
 plot(precis (m_ns, depth = 2))
 plot(precis (m_s, depth = 2))
 ```
-
-
-```{r}
-post_m_s <- extract.samples(m_s)
-post_m_ns <- extract.samples(m_ns)
-```
-
-```{r}
-set.seed(123)
-
-n <- 4000
-
-prior <- list(
-  a = rnorm(n, mean = 1.38, sd = 0.56),
-  b_trat = rnorm(n, mean = 0, sd = 1),
-  z_band = rnorm(n, mean = 0, sd = 1),
-  z_esp = rnorm(n, mean = 0, sd = 1)
-)
-
-post_filtrado <- post_m_fakes
-
-post_filtrado$z_esp <- post_m_fakes$z_esp[, 2, drop = FALSE]
-post_filtrado$b_trat <- post_m_fakes$b_trat[, 1, drop = FALSE]
-
-
-draws_to_long <- function(samples, distribution) {
-  do.call(rbind, lapply(names(samples), function(parameter) {
-    data.frame(
-      parameter = parameter,
-      value = as.numeric(samples[[parameter]]),
-      distribution = distribution
-    )
-  }))
-}
-
-draws <- rbind(
-  draws_to_long(prior, "A priori"),
-  draws_to_long(post_filtrado,"A posteriori")
-)
-
-
-# Plotar as distribuições
-ggplot(draws, aes(x = value, color = distribution, fill = distribution)) +
-  geom_density(alpha = 0.2) +
-  facet_wrap(~parameter, scales = "free") +
-  scale_color_manual(
-    values = c("A priori" = "firebrick",
-               "A posteriori" = "steelblue")
-  ) +
-  scale_fill_manual(
-    values = c("A priori" = "firebrick",
-               "A posteriori" = "steelblue")
-  ) +
-  labs(
-    x = "Valor do parâmetro",
-    y = "Densidade",
-    color = NULL,
-    fill = NULL
-  ) +
-  theme_minimal()
-```
-
-
-
-
+::: {.callout-important}
+Os resultados deram de acordo com o esperado. Assim, concluimos que o nosso modelo está funcionando e rodando adequadamente, aumentando a confiabilidade dos nossos resultados reais para interpretação.
+:::
